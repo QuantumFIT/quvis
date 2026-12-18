@@ -12,6 +12,7 @@
 
 import { GATES, controlled, phaseGate } from './gates.js';
 import { rxGate, ryGate, rzGate, rxxGate, ryyGate, rzzGate, uGate } from './gates.js';
+import { parseLabel, labelPlain, labelPieces, labelTex } from './labels.js';
 
 export class QasmError extends Error {
   constructor(message, line) {
@@ -185,8 +186,51 @@ const ROTATION_GATES = {
 };
 
 /**
+ * Qubit names, as quedit writes them: a line `// name q[0] |ψ_1⟩` names that qubit. The
+ * register label `q[0]` stays what is typed in the order and entanglement fields; a named
+ * qubit also gets `name` (as written), `text` (plain, for prose and tooltips), `pieces`
+ * (to draw, with sub- and superscripts) and `tex` (for TikZ). A comment that names no
+ * qubit of the circuit, or a name quedit would refuse, is ignored: the code is the
+ * reader's to edit, and a comment is no reason to refuse it.
+ */
+function nameQubits(src, qregs, qubits) {
+  const NAME = /^[ \t]*\/\/[ \t]*name[ \t]+([A-Za-z_]\w*)\[(\d+)\][ \t]+(\S.*?)[ \t]*$/gm;
+  for (const m of src.matchAll(NAME)) {
+    const reg = qregs.get(m[1]);
+    const i = Number(m[2]);
+    const parsed = parseLabel(m[3]);
+    if (!reg || i >= reg.size || parsed.error) continue;
+    Object.assign(qubits[reg.base + i], {
+      name: m[3], text: labelPlain(parsed.items), pieces: labelPieces(parsed.items), tex: bareKets(labelTex(parsed.items)),
+    });
+  }
+}
+
+/**
+ * `\ket{x}` and `\bra{x}` spelled out, as `|x\rangle` and `\langle x|`: the diagram's TikZ
+ * loads nothing but tikz, where neither is defined.
+ */
+function bareKets(tex) {
+  const OPEN = { ket: ['|', '\\rangle '], bra: ['\\langle ', '|'] };
+  let out = '';
+  for (let i = 0; i < tex.length;) {
+    const m = /^\\(ket|bra)\{/.exec(tex.slice(i));
+    if (!m) { out += tex[i++]; continue; }
+    let depth = 1, j = i + m[0].length;
+    for (; j < tex.length && depth; j++) depth += tex[j] === '{' ? 1 : tex[j] === '}' ? -1 : 0;
+    const [l, r] = OPEN[m[1]];
+    out += l + bareKets(tex.slice(i + m[0].length, j - 1)) + r;
+    i = j;
+  }
+  return out.trimEnd();
+}
+
+/** What a qubit is called in prose: its name, or else its register label. */
+export const qubitText = (qubit) => qubit.text ?? qubit.label;
+
+/**
  * @param {string} src
- * @returns {{nqubits:number, qubits:{label:string}[], gates:{name:string,label:string,qubits:number[],matrix:any[][]}[], barriers:number[], registers:object[], source:string}}
+ * @returns {{nqubits:number, qubits:{label:string, name?:string, text?:string}[], gates:{name:string,label:string,qubits:number[],matrix:any[][]}[], barriers:number[], registers:object[], source:string}}
  */
 export function parseQasm(src) {
   const p = new Parser(tokenize(src));
@@ -410,6 +454,7 @@ export function parseQasm(src) {
   }
 
   if (!qubits.length) throw new QasmError('no qreg declared: there is no state to visualise');
+  nameQubits(src, qregs, qubits);
   return { nqubits: qubits.length, qubits, gates, barriers, registers: [...qregs], source: src };
 }
 

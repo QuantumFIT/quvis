@@ -559,7 +559,7 @@ button:disabled { opacity: 0.45; cursor: default; }
  * off. In user units it would not: the note is held at screen size by --unzoom and the
  * exponent would grow with the plate, until it was larger than its base.
  */
-.gutter .sup { font-size: 0.72em; }
+.gutter .sup, .gutter .sub, .wire-label .sup, .wire-label .sub { font-size: 0.72em; }
 
 .edge {
   fill: none;

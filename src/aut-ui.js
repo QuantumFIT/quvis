@@ -12,7 +12,7 @@
 // TikZ for both. What is not: permalinks, an SVG export, and reading AutoQ's own `.aut`
 // files. See the plan.
 
-import { parseQasm, QasmError } from './qasm.js';
+import { parseQasm, QasmError, qubitText } from './qasm.js';
 import { circuitStrip, svgEl } from './circuit-view.js';
 import { adoptOldStorage, armDialog, armPanels, refit, showCode } from './shell.js';
 import { codeArea, showError } from './code-area.js';
@@ -782,7 +782,7 @@ function showFrame(index) {
   if (!layout) return;
   const frame = app.frames[index];
   const n = app.circuit.nqubits;
-  const drawn = drawAutomaton(layout, app.circuit.qubits.map((q) => q.label));
+  const drawn = drawAutomaton(layout, app.circuit.qubits.map(qubitText));
   app.svg = drawn.svg;
   app.sticky = drawn.sticky;
   app.plate = { width: drawn.width, height: drawn.height };
@@ -825,6 +825,7 @@ function showTikz(what) {
   showCode(`TikZ · automaton, step ${app.index} of ${app.circuit.gates.length}`,
     automatonTikz(layout, {
       qubitLabels: app.circuit.qubits.map((q) => q.label),
+      qubitTex: app.circuit.qubits.map((q) => q.tex),
       bandLabel: 'amplitude',
       fanAngles,
       spread,

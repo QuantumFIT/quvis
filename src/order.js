@@ -91,12 +91,14 @@ export function validate(order, n, labels = null) {
  * Every failure names itself, because a rejected order with no reason is worse than no
  * field at all.
  */
-export function parse(text, n, labels = null) {
+export function parse(text, n, labels = null, aliases = null) {
   const tokens = String(text).trim().split(/[\s,;-]+/).filter((t) => t !== '');
   if (!tokens.length) throw new OrderError('give the qubits in the order you want them, top first');
 
   const byLabel = new Map();
   if (labels) labels.forEach((label, q) => byLabel.set(label.toLowerCase(), q));
+  // qubit names that are plain words (see `qubitAliases`), lower-cased
+  if (aliases) for (const [word, q] of aliases) if (!byLabel.has(word)) byLabel.set(word, q);
 
   const order = tokens.map((token) => {
     if (/^\d+$/.test(token)) return Number(token);

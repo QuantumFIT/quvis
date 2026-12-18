@@ -10,7 +10,10 @@ open it offline. No install, no server, no dependencies.
 
 ![The 3-qubit QFT mid-circuit: the diagram, the circuit as a score strip, and the exact amplitudes](docs/screenshot.png)
 
-- **Circuit**: OpenQASM 2.0, unitary gates only.
+- **Circuit**: OpenQASM 2.0, unitary gates only. A comment `// name q[0] |ψ_1⟩` names a
+  qubit (the syntax is quedit's, which writes these lines): the name is drawn by the
+  circuit and the diagram, written in the TikZ, and, when it is a plain word, can be typed
+  for the qubit in the order and entanglement fields, besides `q[0]`.
 - **Input state**: a sparse list of `basis pattern : amplitude`, concrete or **symbolic**.
 - **Output**: a steppable, animatable diagram, with the nodes this gate created picked out
   in colour and the qubits it acted on marked on their rules.

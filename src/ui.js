@@ -4,7 +4,7 @@
 import { MTBDD } from './dd.js';
 import * as P from './poly.js';
 import { simulate } from './sim.js';
-import { parseQasm } from './qasm.js';
+import { parseQasm, qubitText } from './qasm.js';
 import { parseState, buildState, squaredNorm, symbolicStateText } from './state.js';
 import { layoutFrames, layoutEdgeValued, layoutEdgeValuedTree } from './layout.js';
 import { EVDD, unitNormaliser, NORMALISERS, DEFAULT_NORMALISER } from './evdd.js';
@@ -12,7 +12,7 @@ import { randomCircuit, GATE_SETS } from './random.js';
 import { LIMDD } from './limdd.js';
 import { circuitTikz, diagramTikz } from './tikz.js';
 import { tableauFrame, tableauText } from './tableau.js';
-import { circuitStrip, svgEl } from './circuit-view.js';
+import { circuitStrip, svgEl, writeQubit, qubitWidth } from './circuit-view.js';
 import { adoptOldStorage, armDialog, armPanels, refit, showCode, showRich } from './shell.js';
 import { codeArea, showError } from './code-area.js';
 import * as Ent from './entangle.js';
@@ -153,7 +153,7 @@ function compile() {
   });
   // Indexed by level, which is what the layout and the TikZ exporter both want: the label
   // on a row is the qubit that row decides.
-  const labels = app.order.map((q) => circuit.qubits[q].label);
+  const labels = app.order.map((q) => qubitText(circuit.qubits[q]));
   const show = (v, i) => P.format(v, app.ampFormat,
     { k: app.commonK[i], level: app.commonLevel[i] });
   // Kept so the tableau can format a weight the same way the diagram does.
@@ -234,6 +234,28 @@ function compile() {
 
 /** The circuit's qubits, in circuit order — `['q[0]', 'q[1]', 'q[2]', 'b[0]']`. */
 const qubitNames = () => (app.circuit ? app.circuit.qubits.map((q) => q.label) : []);
+
+/**
+ * Qubit names that can also be typed where a qubit is named (the order and entanglement
+ * fields), lower-cased to their qubit: only plain words, and only those that no other
+ * qubit is called or labelled, so a word never means two qubits. `q[0]` and the bare
+ * index work whatever the name.
+ */
+function qubitAliases() {
+  const out = new Map();
+  if (!app.circuit) return out;
+  const taken = new Set(app.circuit.qubits.map((q) => q.label.toLowerCase()));
+  const twice = new Set();
+  app.circuit.qubits.forEach((qb, q) => {
+    if (!qb.name || !/^[A-Za-z_]\w*$/.test(qb.name)) return;
+    const w = qb.name.toLowerCase();
+    if (taken.has(w)) return;
+    if (out.has(w)) twice.add(w);
+    out.set(w, q);
+  });
+  for (const w of twice) out.delete(w);
+  return out;
+}
 
 /**
  * The order the controls are asking for, as `atLevel`. Throws when a stored order does not
@@ -403,7 +425,7 @@ function resetCanvas() {
   const n = app.dd.nvars;
   // The gutter has to fit the longest thing written in it — register names can be much
   // wider than "q[0]" — or the labels get clipped at the left edge of the plate.
-  const longest = Math.max(BAND_LABEL.length, ...app.circuit.qubits.map((q) => q.label.length));
+  const longest = Math.max(BAND_LABEL.length, ...app.circuit.qubits.map(qubitWidth));
   const gutter = Math.max(GEO.gutter, Math.round(longest * 7.6) + 26);
   // Amplitude boxes are the widest things drawn, so they set the column width. Measured
   // over every frame, not just the current one, so stepping never rescales the plate.
@@ -447,7 +469,7 @@ function resetCanvas() {
     const line = svgEl('line', { class: 'level-rule', x1: gutter - 6, y1: y, x2: W - 8, y2: y });
     const t = svgEl('text', { class: 'gutter', x: gutter - 16, y });
     // The row is named for the qubit it decides, which under an order is not `lev`.
-    t.textContent = app.circuit.qubits[app.order[lev]].label;
+    writeQubit(t, app.circuit.qubits[app.order[lev]]);
     rules.append(line);
     sticky.append(t);
     app.ruleEls.set(lev, [line, t]);   // marked per frame with the current gate's qubits
@@ -1180,7 +1202,7 @@ function exportSvg() {
     .gutter-edge { stroke: none }
     .gutter { fill: ${v('--ink-faint')}; font: 12px monospace; text-anchor: end; dominant-baseline: middle }
     .gutter.band { font: 11px sans-serif; letter-spacing: .1em }
-    .gutter .sup { font-size: .72em }
+    .gutter .sup, .gutter .sub { font-size: .72em }
     .gutter.legend-cap { text-anchor: start }
     .level-rule.acting { stroke: ${v('--accent')}; opacity: .55 }
     .gutter.acting { fill: ${v('--accent')} }
@@ -1224,6 +1246,7 @@ function showTikz(what) {
     ? circuitTikz(app.circuit, { link, order: circuitOrder() })
     : diagramTikz(app.layout, app.index, {
       qubitLabels: app.order.map((q) => app.circuit.qubits[q].label),
+      qubitTex: app.order.map((q) => app.circuit.qubits[q].tex),
       bandLabel: BAND_LABEL.toLowerCase(),
       hideZero: app.hideZero,
       link,
@@ -1245,8 +1268,8 @@ function showTikz(what) {
 function showTableau() {
   if (!app.limdd || !app.layout || !app.circuit) return;
   const opts = {
-    qubitLabels: app.order.map((q) => app.circuit.qubits[q].label),
-    names: app.circuit.qubits.map((q) => q.label),
+    qubitLabels: app.order.map((q) => qubitText(app.circuit.qubits[q])),
+    names: app.circuit.qubits.map(qubitText),
     levelOf: app.levelOf,
     order: app.order,
     formatWeight: (w) => app.showAmp(w, app.index),
@@ -1275,8 +1298,10 @@ function showEntanglement() {
   const numeric = symbolic ? null : amps.map((a) => P.evaluate(a, {}));
 
   const box = el('div', 'ent');
-  const name = (q) => labels[q];
+  // prose in the qubits' names; the field, which is read back, in their labels
+  const name = (q) => qubitText(app.circuit.qubits[q]);
   const listOf = (qs) => qs.map(name).join(' ');
+  const typed = (qs) => qs.map((q) => labels[q]).join(' ');
 
   box.append(el('h4', null, 'Entanglement depth'));
   const found = Ent.productPartition(P.Ring, amps, n, { numeric });
@@ -1372,7 +1397,7 @@ function showEntanglement() {
   const profile = Ent.cutProfile(numeric, n, app.order);
   const ruler = el('div', 'ent-cuts');
   app.order.forEach((q, i) => {
-    ruler.append(el('span', 'ent-wire', labels[q]));
+    ruler.append(el('span', 'ent-wire', name(q)));
     if (i < profile.length) ruler.append(el('span', 'ent-cut', String(profile[i].rank)));
   });
   box.append(ruler);
@@ -1387,7 +1412,7 @@ function showEntanglement() {
   field.type = 'text';
   field.spellcheck = false;
   field.setAttribute('aria-label', 'the qubits on one side of the split');
-  field.value = listOf(found.exhausted || found.blocks.length === 1
+  field.value = typed(found.exhausted || found.blocks.length === 1
     ? Array.from({ length: Math.floor(n / 2) }, (_, i) => i)
     : found.blocks[0]);
   row.append(el('span', 'ent-label', 'one side'), field);
@@ -1396,7 +1421,7 @@ function showEntanglement() {
   box.append(out);
 
   const recompute = () => {
-    const got = Ent.parseSubset(field.value, labels);
+    const got = Ent.parseSubset(field.value, labels, qubitAliases());
     out.replaceChildren();
     field.classList.toggle('bad', !!got.error);
     if (got.error) { out.append(el('p', 'ent-bad', got.error)); return; }
@@ -1886,7 +1911,7 @@ export function boot() {
   });
   $('orderText').addEventListener('input', () => {
     try {
-      app.customOrder = Order.parse($('orderText').value, app.circuit.nqubits, qubitNames());
+      app.customOrder = Order.parse($('orderText').value, app.circuit.nqubits, qubitNames(), qubitAliases());
       app.orderInvalid = null;
       $('orderNote').textContent = '';
       compile();

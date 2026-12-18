@@ -244,7 +244,8 @@ export function circuitTikz(circuit, opts = {}) {
   const stave = (from, to) => [
     '\\begin{quantikz}',
     rows.map((cells, r) => {
-      const label = qubitLatex(circuit.qubits[order[r]].label);
+      const qb = circuit.qubits[order[r]];
+      const label = qb.tex ?? qubitLatex(qb.label);
       const slice = cells.slice(from, to);
       return `  \\lstick{$${label}$} & ${[...slice, '\\qw'].join(' & ')}`;
     }).join(' \\\\\n'),
@@ -427,11 +428,12 @@ function placeX(nodes, texOf, xUnit) {
  *
  * @param {object} layout the whole layout, for its extent
  * @param {number} index which frame
- * @param {{qubitLabels: string[], bandLabel?: string, hideZero?: boolean, link?: string}} opts
+ * @param {{qubitLabels: string[], qubitTex?: (string|undefined)[], bandLabel?: string, hideZero?: boolean, link?: string}} opts
+ *   `qubitTex`: a named qubit's name, already TeX, in place of its label
  */
 export function diagramTikz(layout, index, opts = {}) {
   const frame = layout.frames[index];
-  const { qubitLabels = [], bandLabel = 'amplitude', hideZero = false, link } = opts;
+  const { qubitLabels = [], qubitTex = [], bandLabel = 'amplitude', hideZero = false, link } = opts;
 
   // What the plate is showing: with zeros hidden, a zero edge goes and so does anything
   // only reachable through one.
@@ -464,7 +466,7 @@ export function diagramTikz(layout, index, opts = {}) {
 
   lines.push('% The qubit each level decides, and the row the amplitudes sit on.');
   for (let q = 0; q < qubitLabels.length; q++) {
-    lines.push(`  \\node[gut] at (${coord(left)},${q}) {$${qubitLatex(qubitLabels[q])}$};`);
+    lines.push(`  \\node[gut] at (${coord(left)},${q}) {$${qubitTex[q] ?? qubitLatex(qubitLabels[q])}$};`);
   }
   if (nodes.some((nd) => nd.terminal)) {
     lines.push(`  \\node[band] at (${coord(left)},${layout.height - 1}) {${toLatex(bandLabel)}};`);
@@ -627,7 +629,7 @@ const anchor = (fromBelow) => Math.round(270 + fromBelow);
  */
 export function automatonTikz(layout, opts = {}) {
   const {
-    qubitLabels = [], bandLabel = 'amplitude', link, fanAngles, spread,
+    qubitLabels = [], qubitTex = [], bandLabel = 'amplitude', link, fanAngles, spread,
     entry = { limit: 66, gap: 36 },
   } = opts;
   const at = new Map(layout.nodes.map((nd) => [nd.id, nd]));
@@ -646,7 +648,7 @@ export function automatonTikz(layout, opts = {}) {
 
   lines.push('% The qubit each level decides, and the row the amplitudes sit on.');
   for (let q = 0; q < qubitLabels.length; q++) {
-    lines.push(`  \\node[gut] at (${coord(left)},${q}) {$${qubitLatex(qubitLabels[q])}$};`);
+    lines.push(`  \\node[gut] at (${coord(left)},${q}) {$${qubitTex[q] ?? qubitLatex(qubitLabels[q])}$};`);
   }
   if (layout.nodes.some((nd) => nd.terminal)) {
     lines.push(`  \\node[band] at (${coord(left)},${layout.height}) {${toLatex(bandLabel)}};`);

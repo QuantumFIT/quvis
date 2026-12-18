@@ -559,13 +559,17 @@ export function tensorRank(numeric, n, { lower = 1, seed = 20260910, restarts = 
  * any order and separated by anything that is not part of a name. Returns the qubits, or
  * an error saying which word was not understood.
  */
-export function parseSubset(text, labels) {
-  const words = (text.match(/[A-Za-z_][A-Za-z0-9_]*\[\d+\]|\d+/g) || []);
+export function parseSubset(text, labels, aliases = null) {
+  // A qubit's name is a word too when it is a plain one (`aliases`, lower-cased to the
+  // qubit); any other word is read as it always was, for the indices in it.
+  const words = (text.match(/[A-Za-z_][A-Za-z0-9_]*\[\d+\]|\d+|[A-Za-z_][A-Za-z0-9_]*/g) || [])
+    .flatMap((w) => (/^[A-Za-z_]\w*$/.test(w) && !aliases?.has(w.toLowerCase()) ? w.match(/\d+/g) || [] : [w]));
   if (!words.length) return { error: 'name at least one qubit, such as ' + labels[0] };
   const seen = new Set();
   const out = [];
   for (const w of words) {
     let q = labels.indexOf(w);
+    if (q < 0 && aliases?.has(w.toLowerCase())) q = aliases.get(w.toLowerCase());
     if (q < 0 && /^\d+$/.test(w)) {
       const i = Number(w);
       if (i >= 0 && i < labels.length) q = i;

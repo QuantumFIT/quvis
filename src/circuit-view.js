@@ -17,6 +17,31 @@ export const svgEl = (name, attrs = {}) => {
   return e;
 };
 
+/**
+ * Write a qubit's name into an SVG text element: its register label as it is, or a name
+ * with its sub- and superscripts as smaller tspans, raised and lowered in em so they
+ * follow the text whatever size it is drawn at.
+ */
+export function writeQubit(text, qubit) {
+  if (!qubit.pieces) { text.textContent = qubit.label; return; }
+  const SMALL = 0.72;
+  const AT = { 0: 0, 1: 0.28, '-1': -0.42 };   // baseline shift, in em of the text
+  let at = 0;
+  text.replaceChildren(...qubit.pieces.map((p) => {
+    const span = svgEl('tspan', p.shift ? { class: p.shift > 0 ? 'sub' : 'sup' } : {});
+    const dy = AT[p.shift] - at;
+    // a tspan's em is its own font size, which is smaller for a script
+    if (dy) span.setAttribute('dy', `${+(dy / (p.shift ? SMALL : 1)).toFixed(3)}em`);
+    at = AT[p.shift];
+    span.textContent = p.text;
+    return span;
+  }));
+}
+
+/** How many characters wide a qubit's name is drawn, scripts counting for less. */
+export const qubitWidth = (qubit) => (qubit.pieces
+  ? qubit.pieces.reduce((w, p) => w + [...p.text].length * (p.shift ? 0.72 : 1), 0)
+  : qubit.label.length);
 
 const CIRC = { rowH: 26, colW: 30, padY: 12, dot: 3.2, notR: 6.5, boxW: 21, boxH: 17 };
 
@@ -43,7 +68,7 @@ export function circuitStrip(circuit, onPick, order = null) {
   const rowOf = [];
   rows.forEach((q, r) => { rowOf[q] = r; });
   const gates = circuit.gates;
-  const gutter = Math.max(44, Math.round(Math.max(...circuit.qubits.map((q) => q.label.length)) * 6.4) + 16);
+  const gutter = Math.max(44, Math.round(Math.max(...circuit.qubits.map(qubitWidth)) * 6.4) + 16);
   const H = CIRC.padY * 2 + n * CIRC.rowH;
   const wireY = (q) => CIRC.padY + CIRC.rowH * (rowOf[q] + 0.5);
 
@@ -78,7 +103,7 @@ export function circuitStrip(circuit, onPick, order = null) {
   for (const q of rows) {
     art.append(svgEl('line', { class: 'wire', x1: gutter - 4, y1: wireY(q), x2: W - 6, y2: wireY(q) }));
     const label = svgEl('text', { class: 'wire-label', x: gutter - 12, y: wireY(q) });
-    label.textContent = circuit.qubits[q].label;
+    writeQubit(label, circuit.qubits[q]);
     art.append(label);
   }
 
@@ -149,7 +174,7 @@ export function circuitStrip(circuit, onPick, order = null) {
     strip.append(svgEl('title'));
     strip.querySelector('title').textContent = i < 0
       ? 'the input state, before any gate'
-      : `step ${i + 1}: ${gates[i].label} on ${gates[i].qubits.map((q) => circuit.qubits[q].label).join(', ')}`;
+      : `step ${i + 1}: ${gates[i].label} on ${gates[i].qubits.map((q) => circuit.qubits[q].text ?? circuit.qubits[q].label).join(', ')}`;
     strip.addEventListener('click', () => onPick(i));
     strips.append(strip);
     columns.push(strip);
